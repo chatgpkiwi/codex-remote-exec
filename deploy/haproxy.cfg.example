@@ -13,4 +13,4 @@ backend codex_remote_exec
     timeout server 35m
     option httpchk GET /readyz
     http-check expect status 200
-    server orchestrator 127.0.0.1:8080 check
+    server orchestrator 127.0.0.1:8000 check

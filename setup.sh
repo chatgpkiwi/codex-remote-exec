@@ -36,6 +36,10 @@ require_command() { command -v "$1" >/dev/null 2>&1 || fail "required command no
 
 config_source=""
 env_source=""
+created_config=false
+oauth_issuer=""
+oauth_audience=""
+oauth_jwks_url=""
 while (($#)); do
   case "$1" in
     --config) config_source=${2:?--config requires a path}; shift 2 ;;
@@ -64,6 +68,7 @@ elif [[ ! -f "$config_path" ]]; then
   else
     install -m 0600 "$repo_root/config.example.yaml" "$config_path"
   fi
+  created_config=true
 fi
 
 # The local deployment always owns its persistent state beneath this checkout,
@@ -76,11 +81,54 @@ sed \
 install -m 0600 "$config_tmp" "$config_path"
 rm -f "$config_tmp"
 
+prompt_required() {
+  local prompt=$1
+  local value
+  while :; do
+    read -r -p "$prompt: " value || fail "unable to read $prompt"
+    [[ -n "$value" ]] || { printf '%s cannot be empty.\n' "$prompt" >&2; continue; }
+    [[ "$value" != *[[:space:]]* ]] || {
+      printf '%s must not contain whitespace.\n' "$prompt" >&2
+      continue
+    }
+    printf '%s' "$value"
+    return
+  done
+}
+
+# Prompt only when both local files are new. A supplied or pre-existing
+# EnvironmentFile remains caller-owned and is never altered by setup.
+if "$created_config" && [[ -z "$env_source" && ! -f "$env_path" && -t 0 ]]; then
+  read -r -p 'Enable OAuth authentication? [y/N] ' enable_auth || enable_auth=""
+  if [[ ${enable_auth,,} == "y" || ${enable_auth,,} == "yes" ]]; then
+    oauth_issuer=$(prompt_required 'OAuth issuer')
+    oauth_audience=$(prompt_required 'OAuth audience')
+    oauth_jwks_url=$(prompt_required 'OAuth JWKS URL')
+
+    config_tmp=$(mktemp "$runtime_dir/config.yaml.XXXXXX")
+    sed \
+      -e 's|^  enabled: false|  enabled: true|' \
+      -e 's|^  # issuer:.*|  issuer: "${MCP_OAUTH_ISSUER}"|' \
+      -e 's|^  # audience:.*|  audience: "${MCP_OAUTH_AUDIENCE}"|' \
+      -e 's|^  # jwks_url:.*|  jwks_url: "${MCP_OAUTH_JWKS_URL}"|' \
+      "$config_path" > "$config_tmp"
+    install -m 0600 "$config_tmp" "$config_path"
+    rm -f "$config_tmp"
+  fi
+fi
+
 if [[ -n "$env_source" ]]; then
   [[ -f "$env_source" && -r "$env_source" ]] || fail "environment file is not readable: $env_source"
   install -m 0600 "$env_source" "$env_path"
 elif [[ ! -f "$env_path" ]]; then
   install -m 0600 "$repo_root/deploy/$SERVICE_NAME.env.example" "$env_path"
+  if [[ -n "$oauth_issuer" ]]; then
+    {
+      printf 'MCP_OAUTH_ISSUER=%s\n' "$oauth_issuer"
+      printf 'MCP_OAUTH_AUDIENCE=%s\n' "$oauth_audience"
+      printf 'MCP_OAUTH_JWKS_URL=%s\n' "$oauth_jwks_url"
+    } >> "$env_path"
+  fi
 fi
 
 # Validate only that configuration interpolation has values available to the
@@ -127,7 +175,7 @@ done
 build_tmp=$(mktemp "$bin_dir/orchestrator.XXXXXX")
 trap 'rm -f "$build_tmp"' EXIT
 if ! GOTOOLCHAIN=auto go build -o "$build_tmp" "$repo_root/cmd/orchestrator"; then
-  fail "build requires the Go version declared in go.mod; install or configure that Go toolchain, then rerun setup.sh"
+  fail "Go build failed; see the error above, resolve it, then rerun setup.sh"
 fi
 install -m 0700 "$build_tmp" "$bin_dir/orchestrator"
 

@@ -6,10 +6,10 @@ The public endpoint is `https://<host>/mcp`. HAProxy terminates TLS and sends
 plain HTTP to a loopback-only backend. The service refuses every non-loopback
 listen address; HAProxy owns public exposure, TLS termination, and request
 limits.
-Do not expose port 8080 in an AWS security group or host firewall.
+Do not expose port 8000 in an AWS security group or host firewall.
 
 The default configuration has `auth.enabled: false`, so a private loopback
-service has no identity-provider requirement. Keep port 8080 inaccessible from
+service has no identity-provider requirement. Keep port 8000 inaccessible from
 the network. HAProxy, its TLS configuration, and your host firewall are then
 the access boundary; only expose its public endpoint to networks and clients
 you trust.
@@ -57,8 +57,9 @@ requirements and verify the complete HAProxy configuration independently.
    from the checkout: `.bin/` contains the binary, `.runtime/` the local
    configuration and environment file, `.db/` SQLite state, `.log/` service
    output, and `.projects/` managed repositories. These paths are ignored by
-   Git. Edit `.runtime/config.yaml` and `.runtime/service.env` before starting
-   if the defaults do not fit the deployment. Setup installs only a user-systemd
+   Git. On a fresh install, setup asks whether OAuth is enabled and, when it is,
+   collects the issuer, audience, and JWKS URL into those local files. Setup
+   installs only a user-systemd
    symlink that points back to the rendered local unit; it does not require
    `sudo` or enable lingering. Run
    `systemctl --user start codex-remote-exec`, then inspect status and JSON
@@ -72,7 +73,7 @@ requirements and verify the complete HAProxy configuration independently.
 The AWS security group should allow inbound 443 only from the intended client
 population (or the current published ChatGPT connector ranges when an allowlist
 is required), allow administration only through the chosen private management
-path, and never allow public access to 8080. Restrict outbound traffic according
+path, and never allow public access to 8000. Restrict outbound traffic according
 to operational needs while allowing the identity-provider JWKS endpoint,
 OpenAI/Codex, Git remotes, DNS, and time synchronization. An IP allowlist is an
 additional control, not authentication.

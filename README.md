@@ -72,6 +72,7 @@ not require `sudo`, copy files into your home data directories, or enable
 linger. Use `systemctl --user start codex-remote-exec` and
 `systemctl --user stop codex-remote-exec` to operate it.
 
-On the first run, edit `.runtime/config.yaml` and `.runtime/service.env` if
-needed before starting the service. The installer uses the Go toolchain version
-declared in `go.mod`.
+On the first run, setup asks whether to enable OAuth. If enabled, it prompts
+for the issuer, audience, and JWKS URL and writes them to the local runtime
+files. The default private mode requires no configuration. The installer uses
+the Go toolchain version declared in `go.mod`.
