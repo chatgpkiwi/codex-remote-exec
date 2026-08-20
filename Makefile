@@ -1,0 +1,9 @@
+.PHONY: fmt test vet build
+fmt:
+	gofmt -w $$(rg --files -g '*.go')
+test:
+	go test ./...
+vet:
+	go vet ./...
+build:
+	go build ./...

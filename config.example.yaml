@@ -1,0 +1,26 @@
+# setup.sh copies this file to .runtime/config.yaml on first run. That local
+# runtime directory is ignored by Git.
+
+server:
+  # The MCP service always uses HTTP and will only bind to a loopback address.
+  listen: "127.0.0.1:8080"
+  request_timeout: "15m"
+  read_header_timeout: "5s"
+  idle_timeout: "2m"
+  session_timeout: "30m"
+  shutdown_timeout: "30s"
+auth:
+  # False is the simple private mode: clients that reach this loopback service
+  # can use it. Keep the loopback port private; HAProxy/firewall rules own
+  # remote access.
+  enabled: false
+  # To require OAuth instead, set enabled: true and supply your provider URLs:
+  # issuer: "https://auth.example.com"
+  # audience: "https://mcp.example.com/mcp"
+  # jwks_url: "https://auth.example.com/.well-known/jwks.json"
+  # scopes: ["mcp"]
+  # clock_skew: "30s"
+storage:
+  sqlite_path: "${ORCHESTRATOR_WORKSPACE}/.db/orchestrator.db"
+projects:
+  root: "${ORCHESTRATOR_WORKSPACE}/.projects"

@@ -1,0 +1,29 @@
+[Unit]
+Description=Codex remote MCP service
+
+[Service]
+Type=simple
+Environment=HOME=%h
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ORCHESTRATOR_WORKSPACE=@WORKSPACE@
+Environment=ORCHESTRATOR_CONFIG=@RUNTIME_DIR@/config.yaml
+EnvironmentFile=-@RUNTIME_DIR@/service.env
+WorkingDirectory=@WORKSPACE@
+ExecStart=@BIN_DIR@/orchestrator
+StandardOutput=append:@LOG_DIR@/service.log
+StandardError=append:@LOG_DIR@/service.log
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=40s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=@DB_DIR@ @LOG_DIR@ @PROJECTS_DIR@ @RUNTIME_DIR@
+
+[Install]
+WantedBy=default.target

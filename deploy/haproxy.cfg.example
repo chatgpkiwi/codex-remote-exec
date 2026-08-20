@@ -1,0 +1,16 @@
+# Merge this frontend/backend into the host HAProxy configuration. The backend
+# listener is loopback-only and intentionally uses plain HTTP after TLS ends.
+frontend mcp_https
+    bind :443 ssl crt /etc/haproxy/certs/mcp.example.com.pem alpn h2,http/1.1
+    mode http
+    timeout client 35m
+    timeout http-request 10s
+    default_backend codex_remote_exec
+
+backend codex_remote_exec
+    mode http
+    timeout connect 5s
+    timeout server 35m
+    option httpchk GET /readyz
+    http-check expect status 200
+    server orchestrator 127.0.0.1:8080 check
