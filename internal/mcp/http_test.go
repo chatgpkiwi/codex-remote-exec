@@ -66,6 +66,9 @@ func TestAuthenticatedLoopbackHTTPTransportAndDiscovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer session.Close()
+	if got := session.InitializeResult().ProtocolVersion; got != "2026-07-28" {
+		t.Fatalf("protocol version = %q, want current sessionless discovery protocol", got)
+	}
 	tools, err := session.ListTools(context.Background(), nil)
 	if err != nil || len(tools.Tools) != 18 {
 		t.Fatalf("tools=%d err=%v", len(tools.Tools), err)

@@ -55,8 +55,11 @@ func NewHTTPHandler(server *mcp.Server, options HTTPOptions) (http.Handler, erro
 		logger = slog.Default()
 	}
 	streamable := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
-		Logger:                       logger,
-		SessionTimeout:               options.SessionTimeout,
+		Logger: logger,
+		// ChatGPT uses the sessionless MCP discovery protocol. Application state
+		// is persisted by the services, so the HTTP transport does not need MCP
+		// sessions and can advertise the current protocol during server/discover.
+		Stateless:                    true,
 		PropagateRequestCancellation: true,
 		// HAProxy preserves the public Host header even though its backend is
 		// loopback-only, so the SDK's localhost Host check is not applicable.
