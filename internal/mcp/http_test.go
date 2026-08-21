@@ -73,6 +73,14 @@ func TestAuthenticatedLoopbackHTTPTransportAndDiscovery(t *testing.T) {
 	if tools.Tools[0].Meta["securitySchemes"] == nil {
 		t.Fatal("OAuth security scheme was not advertised")
 	}
+	for _, tool := range tools.Tools {
+		if tool.Title == "" {
+			t.Fatalf("tool %q has no title", tool.Name)
+		}
+		if tool.Annotations == nil || tool.Annotations.DestructiveHint == nil || tool.Annotations.OpenWorldHint == nil {
+			t.Fatalf("tool %q has incomplete safety annotations: %+v", tool.Name, tool.Annotations)
+		}
+	}
 }
 
 func TestHTTPAuthChallenge(t *testing.T) {

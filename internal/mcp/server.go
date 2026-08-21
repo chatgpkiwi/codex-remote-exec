@@ -85,14 +85,23 @@ type gitCommitInput struct {
 }
 
 func registerTools(s *mcp.Server, sv Services, logger *slog.Logger) {
-	tool := func(name, description string) *mcp.Tool {
-		t := &mcp.Tool{Name: name, Description: description}
+	tool := func(name, title, description string, readOnly, destructive, openWorld bool) *mcp.Tool {
+		t := &mcp.Tool{
+			Name:        name,
+			Title:       title,
+			Description: description,
+			Annotations: &mcp.ToolAnnotations{
+				ReadOnlyHint:    readOnly,
+				DestructiveHint: boolPointer(destructive),
+				OpenWorldHint:   boolPointer(openWorld),
+			},
+		}
 		if len(sv.AuthScopes) > 0 {
 			t.Meta = mcp.Meta{"securitySchemes": []any{map[string]any{"type": "oauth2", "scopes": sv.AuthScopes}}}
 		}
 		return t
 	}
-	addTool(logger, s, tool("project_create", "Create a new project as a safely contained Git repository, optionally cloning a Git URL."), func(ctx context.Context, _ *mcp.CallToolRequest, in projectCreateInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("project_create", "Create project", "Create a new project as a safely contained Git repository, optionally cloning a Git URL.", false, false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in projectCreateInput) (*mcp.CallToolResult, map[string]any, error) {
 		if err := requireLength(in.Name, "name", 256); err != nil {
 			return failure(err)
 		}
@@ -105,22 +114,22 @@ func registerTools(s *mcp.Server, sv Services, logger *slog.Logger) {
 		p, err := sv.Projects.Create(ctx, app.CreateProjectRequest{Name: in.Name, Slug: in.Slug, CloneURL: in.CloneURL})
 		return result("Project created.", map[string]any{"project": projectValue(p)}, err)
 	})
-	addTool(logger, s, tool("project_list", "List all known projects."), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("project_list", "List projects", "List all known projects.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
 		ps, err := sv.Projects.List(ctx)
 		return result("Projects listed.", map[string]any{"projects": projectsValue(ps)}, err)
 	})
-	addTool(logger, s, tool("project_select", "Select an existing project by ID or slug."), func(ctx context.Context, _ *mcp.CallToolRequest, in projectSelectInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("project_select", "Select project", "Select an existing project by ID or slug.", false, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in projectSelectInput) (*mcp.CallToolResult, map[string]any, error) {
 		if err := requireIdentifier(in.IDOrSlug, "id_or_slug"); err != nil {
 			return failure(err)
 		}
 		p, err := sv.Projects.Select(ctx, in.IDOrSlug)
 		return stateResult(ctx, sv, "Active project changed.", map[string]any{"project": projectValue(p)}, err)
 	})
-	addTool(logger, s, tool("project_get_active", "Return the currently active project."), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("project_get_active", "Get active project", "Return the currently active project.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
 		p, err := sv.Projects.Active(ctx)
 		return result("Active project returned.", map[string]any{"project": projectValue(p)}, err)
 	})
-	addTool(logger, s, tool("chat_create", "Create and select a new chat in the active project."), func(ctx context.Context, _ *mcp.CallToolRequest, in chatCreateInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("chat_create", "Create chat", "Create and select a new chat in the active project.", false, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in chatCreateInput) (*mcp.CallToolResult, map[string]any, error) {
 		selection, err := selection(in.AgentName, in.ReasoningEffort)
 		if err != nil {
 			return failure(err)
@@ -128,18 +137,18 @@ func registerTools(s *mcp.Server, sv Services, logger *slog.Logger) {
 		c, err := sv.Chats.Create(ctx, app.CreateChatRequest{Title: in.Title, Selection: selection})
 		return stateResult(ctx, sv, "Chat created.", map[string]any{"chat": chatValue(c)}, err)
 	})
-	addTool(logger, s, tool("chat_list", "List chats in the active project."), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("chat_list", "List chats", "List chats in the active project.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
 		cs, err := sv.Chats.List(ctx)
 		return result("Chats listed.", map[string]any{"chats": chatsValue(cs)}, err)
 	})
-	addTool(logger, s, tool("chat_select", "Select an active chat in the active project."), func(ctx context.Context, _ *mcp.CallToolRequest, in chatIDInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("chat_select", "Select chat", "Select an active chat in the active project.", false, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in chatIDInput) (*mcp.CallToolResult, map[string]any, error) {
 		if err := requireIdentifier(in.ChatID, "chat_id"); err != nil {
 			return failure(err)
 		}
 		c, err := sv.Chats.Select(ctx, in.ChatID)
 		return stateResult(ctx, sv, "Active chat changed.", map[string]any{"chat": chatValue(c)}, err)
 	})
-	addTool(logger, s, tool("chat_reset", "Abandon a chat while preserving its audit history, then create and select a fresh chat."), func(ctx context.Context, _ *mcp.CallToolRequest, in chatResetInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("chat_reset", "Reset chat", "Abandon a chat while preserving its audit history, then create and select a fresh chat.", false, true, false), func(ctx context.Context, _ *mcp.CallToolRequest, in chatResetInput) (*mcp.CallToolResult, map[string]any, error) {
 		id := in.ChatID
 		if id == "" {
 			c, err := sv.Chats.Active(ctx)
@@ -151,33 +160,33 @@ func registerTools(s *mcp.Server, sv Services, logger *slog.Logger) {
 		old, fresh, err := sv.Chats.Reset(ctx, id)
 		return stateResult(ctx, sv, "Chat reset.", map[string]any{"abandoned_chat": chatValue(old), "chat": chatValue(fresh)}, err)
 	})
-	addTool(logger, s, tool("chat_get_active", "Return the active chat in the active project."), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("chat_get_active", "Get active chat", "Return the active chat in the active project.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
 		c, err := sv.Chats.Active(ctx)
 		return result("Active chat returned.", map[string]any{"chat": chatValue(c)}, err)
 	})
-	addTool(logger, s, tool("agent_list", "List enabled configured coding agents and their capabilities."), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("agent_list", "List agents", "List enabled configured coding agents and their capabilities.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
 		return result("Agents listed.", map[string]any{"agents": agentsValue(sv.Agents.ListAgents())}, nil)
 	})
-	addTool(logger, s, tool("agent_set", "Set the selected agent at global, active-project, or active-chat scope."), func(ctx context.Context, _ *mcp.CallToolRequest, in settingInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("agent_set", "Set agent", "Set the selected agent at global, active-project, or active-chat scope.", false, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in settingInput) (*mcp.CallToolResult, map[string]any, error) {
 		if err := requireIdentifier(in.AgentName, "agent_name"); err != nil {
 			return failure(err)
 		}
 		return setAgent(ctx, sv, in.Scope, in.AgentName)
 	})
-	addTool(logger, s, tool("agent_get", "Get the selected agent and resolved state at global, active-project, or active-chat scope."), func(ctx context.Context, _ *mcp.CallToolRequest, in settingInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("agent_get", "Get agent", "Get the selected agent and resolved state at global, active-project, or active-chat scope.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in settingInput) (*mcp.CallToolResult, map[string]any, error) {
 		return getSetting(ctx, sv, in.Scope, true)
 	})
-	addTool(logger, s, tool("reasoning_set", "Set reasoning effort (low, medium, or high) at global, active-project, or active-chat scope."), func(ctx context.Context, _ *mcp.CallToolRequest, in settingInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("reasoning_set", "Set reasoning effort", "Set reasoning effort (low, medium, or high) at global, active-project, or active-chat scope.", false, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in settingInput) (*mcp.CallToolResult, map[string]any, error) {
 		effort := domain.ReasoningEffort(in.ReasoningEffort)
 		if err := effort.Validate(); err != nil {
 			return failure(err)
 		}
 		return setReasoning(ctx, sv, in.Scope, effort)
 	})
-	addTool(logger, s, tool("reasoning_get", "Get reasoning effort and resolved state at global, active-project, or active-chat scope."), func(ctx context.Context, _ *mcp.CallToolRequest, in settingInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("reasoning_get", "Get reasoning effort", "Get reasoning effort and resolved state at global, active-project, or active-chat scope.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in settingInput) (*mcp.CallToolResult, map[string]any, error) {
 		return getSetting(ctx, sv, in.Scope, false)
 	})
-	addTool(logger, s, tool("task_run", "Run a coding request in the active project and chat. Reuses the chat backend thread when supported."), func(ctx context.Context, _ *mcp.CallToolRequest, in taskRunInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("task_run", "Run coding task", "Run a coding request in the active project and chat. Reuses the chat backend thread when supported.", false, true, true), func(ctx context.Context, _ *mcp.CallToolRequest, in taskRunInput) (*mcp.CallToolResult, map[string]any, error) {
 		sel, err := selection(in.AgentName, in.ReasoningEffort)
 		if err != nil {
 			return failure(err)
@@ -185,11 +194,11 @@ func registerTools(s *mcp.Server, sv Services, logger *slog.Logger) {
 		r, err := sv.Tasks.Run(ctx, app.RunTaskRequest{Prompt: in.Prompt, ChatID: in.ChatID, Selection: sel})
 		return result("Task completed.", taskValue(r), err)
 	})
-	addTool(logger, s, tool("git_status", "Return concise Git status for the active project's repository."), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("git_status", "Get Git status", "Return concise Git status for the active project's repository.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, map[string]any, error) {
 		status, err := sv.Projects.Status(ctx)
 		return result("Git status returned.", map[string]any{"git_status": statusValue(status)}, err)
 	})
-	addTool(logger, s, tool("git_diff", "Return a bounded working-tree or staged Git diff for the active project. It accepts no paths, revisions, or flags."), func(ctx context.Context, _ *mcp.CallToolRequest, in gitDiffInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("git_diff", "Get Git diff", "Return a bounded working-tree or staged Git diff for the active project. It accepts no paths, revisions, or flags.", true, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in gitDiffInput) (*mcp.CallToolResult, map[string]any, error) {
 		view := git.DiffView(in.View)
 		if view == "" {
 			view = git.DiffWorkingTree
@@ -197,7 +206,7 @@ func registerTools(s *mcp.Server, sv Services, logger *slog.Logger) {
 		diff, err := sv.Projects.Diff(ctx, view)
 		return result("Git diff returned.", map[string]any{"git_diff": diffValue(diff)}, err)
 	})
-	addTool(logger, s, tool("git_commit", "Commit only already-staged changes in the active project. It never stages files, bypasses hooks, or pushes."), func(ctx context.Context, _ *mcp.CallToolRequest, in gitCommitInput) (*mcp.CallToolResult, map[string]any, error) {
+	addTool(logger, s, tool("git_commit", "Commit staged changes", "Commit only already-staged changes in the active project. It never stages files, bypasses hooks, or pushes.", false, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in gitCommitInput) (*mcp.CallToolResult, map[string]any, error) {
 		if err := requireLength(in.Message, "message", 4096); err != nil {
 			return failure(err)
 		}
@@ -205,6 +214,8 @@ func registerTools(s *mcp.Server, sv Services, logger *slog.Logger) {
 		return stateResult(ctx, sv, "Git commit created.", map[string]any{"git_commit": commitValue(commit)}, err)
 	})
 }
+
+func boolPointer(value bool) *bool { return &value }
 
 func addTool[In any](logger *slog.Logger, server *mcp.Server, definition *mcp.Tool, handler mcp.ToolHandlerFor[In, map[string]any]) {
 	mcp.AddTool(server, definition, func(ctx context.Context, request *mcp.CallToolRequest, input In) (*mcp.CallToolResult, map[string]any, error) {

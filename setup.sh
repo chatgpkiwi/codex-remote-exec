@@ -37,6 +37,8 @@ require_command() { command -v "$1" >/dev/null 2>&1 || fail "required command no
 config_source=""
 env_source=""
 created_config=false
+needs_initial_configuration=false
+config_is_template=false
 oauth_issuer=""
 oauth_audience=""
 oauth_jwks_url=""
@@ -53,6 +55,7 @@ require_command go
 require_command install
 require_command systemctl
 require_command sed
+require_command cmp
 
 [[ ${EUID} -ne 0 ]] || fail 'run setup.sh as the user who will run the service, not through sudo'
 
@@ -67,8 +70,25 @@ elif [[ ! -f "$config_path" ]]; then
     install -m 0600 "$repo_root/config.yaml" "$config_path"
   else
     install -m 0600 "$repo_root/config.example.yaml" "$config_path"
+    created_config=true
   fi
-  created_config=true
+fi
+
+# A failed first build leaves the copied templates behind. Treat that untouched
+# pair as uninitialized on the next run, rather than silently preserving it.
+# The second comparison covers templates created before the loopback port moved
+# from 8080 to 8000.
+if cmp -s "$repo_root/config.example.yaml" "$config_path" ||
+  sed 's|listen: "127.0.0.1:8080"|listen: "127.0.0.1:8000"|' "$config_path" |
+    cmp -s - "$repo_root/config.example.yaml"; then
+  config_is_template=true
+fi
+if "$created_config"; then
+  needs_initial_configuration=true
+elif [[ -z "$config_source" && -z "$env_source" && -f "$env_path" ]] &&
+  "$config_is_template" &&
+  cmp -s "$repo_root/deploy/$SERVICE_NAME.env.example" "$env_path"; then
+  needs_initial_configuration=true
 fi
 
 # The local deployment always owns its persistent state beneath this checkout,
@@ -85,7 +105,8 @@ prompt_required() {
   local prompt=$1
   local value
   while :; do
-    read -r -p "$prompt: " value || fail "unable to read $prompt"
+    printf '%s: ' "$prompt" > /dev/tty
+    read -r value < /dev/tty || fail "unable to read $prompt"
     [[ -n "$value" ]] || { printf '%s cannot be empty.\n' "$prompt" >&2; continue; }
     [[ "$value" != *[[:space:]]* ]] || {
       printf '%s must not contain whitespace.\n' "$prompt" >&2
@@ -96,10 +117,11 @@ prompt_required() {
   done
 }
 
-# Prompt only when both local files are new. A supplied or pre-existing
+# Prompt only for an untouched template pair. A supplied or customized
 # EnvironmentFile remains caller-owned and is never altered by setup.
-if "$created_config" && [[ -z "$env_source" && ! -f "$env_path" && -t 0 ]]; then
-  read -r -p 'Enable OAuth authentication? [y/N] ' enable_auth || enable_auth=""
+if "$needs_initial_configuration" && [[ -r /dev/tty && -w /dev/tty ]]; then
+  printf 'Enable OAuth authentication? [y/N] ' > /dev/tty
+  read -r enable_auth < /dev/tty || enable_auth=""
   if [[ ${enable_auth,,} == "y" || ${enable_auth,,} == "yes" ]]; then
     oauth_issuer=$(prompt_required 'OAuth issuer')
     oauth_audience=$(prompt_required 'OAuth audience')
@@ -115,6 +137,12 @@ if "$created_config" && [[ -z "$env_source" && ! -f "$env_path" && -t 0 ]]; then
     install -m 0600 "$config_tmp" "$config_path"
     rm -f "$config_tmp"
   fi
+  config_tmp=$(mktemp "$runtime_dir/config.yaml.XXXXXX")
+  sed '1i# Initial configuration completed by setup.sh.' "$config_path" > "$config_tmp"
+  install -m 0600 "$config_tmp" "$config_path"
+  rm -f "$config_tmp"
+elif "$needs_initial_configuration"; then
+  printf 'No interactive terminal: using private-mode defaults. Rerun setup.sh from a terminal to configure OAuth.\n' >&2
 fi
 
 if [[ -n "$env_source" ]]; then
